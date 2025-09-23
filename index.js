@@ -373,6 +373,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         `;
         await runAppleScript(openScript);
 
+        const lines = content.split('\n');
+        let keystrokeCommands = '';
+        for (let i = 0; i < lines.length; i++) {
+          keystrokeCommands += `                keystroke "${lines[i].replace(/"/g, '\\"')}"`;
+          if (i < lines.length - 1) {
+            keystrokeCommands += '\n                key code 36';
+          }
+          keystrokeCommands += '\n                delay 0.1\n';
+        }
+
         const appendScript = `
           tell application "Notes"
             activate
@@ -387,8 +397,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 delay 0.1
                 keystroke return
                 delay 0.1
-                keystroke "${content.replace(/"/g, '\\"')}"
-              else
+${keystrokeCommands}              else
                 error "Failed to focus Notes app"
               end if
             end tell
@@ -459,27 +468,36 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         `;
         await runAppleScript(openScript);
 
-        const appendScript = `
+        const lines = newContent.split('\n');
+        let keystrokeCommands = '';
+        for (let i = 0; i < lines.length; i++) {
+          keystrokeCommands += `                keystroke "${lines[i].replace(/"/g, '\\"')}"`;
+          if (i < lines.length - 1) {
+            keystrokeCommands += '\n                key code 36';
+          }
+          keystrokeCommands += '\n                delay 0.1\n';
+        }
+
+        const updateScript = `
           tell application "Notes"
             activate
             delay 0.3
           end tell
           tell application "System Events"
-            tell process "Notes"  
+            tell process "Notes"
               if frontmost then
                 key code 124 -- Right arrow
                 delay 0.1
                 keystroke "a" using command down -- Command + A to select all
                 delay 0.1
-                keystroke "${newContent.replace(/"/g, '\\"')}"
-              else
+${keystrokeCommands}              else
                 error "Failed to focus Notes app"
               end if
             end tell
           end tell
         `;
 
-        await runAppleScript(appendScript);
+        await runAppleScript(updateScript);
 
         return {
           content: [
