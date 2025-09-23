@@ -1,0 +1,16 @@
+{
+  "name": "apple-notes-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Apple Notes integration",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^0.4.0"
+  },
+  "keywords": ["mcp", "apple-notes", "notes"],
+  "author": "",
+  "license": "MIT"
+}
