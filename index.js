@@ -26,15 +26,17 @@ async function runAppleScript(script) {
   }
 }
 
-async function typeText(text) {
-  const script = `
-    tell application "System Events"
-      tell process "Notes"
-        keystroke "${text.replace(/"/g, '\\"')}"
-      end tell  
-    end tell
-  `;
-  return await runAppleScript(script);
+function createSuccessResponse(text) {
+  return {
+    content: [{ type: "text", text }],
+  };
+}
+
+function createErrorResponse(message) {
+  return {
+    content: [{ type: "text", text: message }],
+    isError: true,
+  };
 }
 
 const server = new Server(
@@ -112,46 +114,6 @@ server.setRequestHandler(ListToolsRequestSchema, async (request) => {
           required: ["title", "content"],
         },
       },
-      {
-        name: "append_apple_note",
-        description: "Append text to the end of an existing note",
-        inputSchema: {
-          type: "object",
-          properties: {
-            note_id: {
-              type: "string",
-              description: "ID of the note to append to",
-            },
-            content: {
-              type: "string",
-              description: "Content to append to the note",
-            },
-          },
-          required: ["note_id", "content"],
-        },
-      },
-      {
-        name: "update_apple_note",
-        description: "Update the content of an existing note with safety verification",
-        inputSchema: {
-          type: "object",
-          properties: {
-            note_id: {
-              type: "string",
-              description: "ID of the note to update",
-            },
-            current_content: {
-              type: "string",
-              description: "Current content of the note for verification",
-            },
-            new_content: {
-              type: "string",
-              description: "New content to replace the current content",
-            },
-          },
-          required: ["note_id", "current_content", "new_content"],
-        },
-      },
     ],
   };
 });
@@ -195,24 +157,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       try {
         const results = await runAppleScript(script);
-        return {
-          content: [
-            {
-              type: "text",
-              text: results,
-            },
-          ],
-        };
+        return createSuccessResponse(results);
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Failed to search notes: ${getErrorMessage(error)}`,
-            },
-          ],
-          isError: true,
-        };
+        return createErrorResponse(`Failed to search notes: ${getErrorMessage(error)}`);
       }
     }
 
@@ -232,24 +179,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       try {
         const content = await runAppleScript(script);
-        return {
-          content: [
-            {
-              type: "text",
-              text: content,
-            },
-          ],
-        };
+        return createSuccessResponse(content);
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Failed to get note by title: ${getErrorMessage(error)}`,
-            },
-          ],
-          isError: true,
-        };
+        return createErrorResponse(`Failed to get note by title: ${getErrorMessage(error)}`);
       }
     }
 
@@ -269,24 +201,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       try {
         const content = await runAppleScript(script);
-        return {
-          content: [
-            {
-              type: "text",
-              text: content,
-            },
-          ],
-        };
+        return createSuccessResponse(content);
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Failed to get note by ID: ${getErrorMessage(error)}`,
-            },
-          ],
-          isError: true,
-        };
+        return createErrorResponse(`Failed to get note by ID: ${getErrorMessage(error)}`);
       }
     }
 
@@ -300,223 +217,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       const script = `
         tell application "Notes"
-          activate
-          tell application "System Events"
-            tell process "Notes"
-              keystroke "n" using command down
-              delay 0.5
-            end tell
-          end tell
-          delay 0.5
+          set newNote to make new note with properties {name:${JSON.stringify(title)}, body:${JSON.stringify(content)}}
+          return id of newNote as string
         end tell
       `;
 
       try {
-        await runAppleScript(script);
-        await typeText(title);
-
-        const returnScript = `
-          tell application "System Events"
-            keystroke return
-          end tell
-        `;
-        await runAppleScript(returnScript);
-
-        await typeText(content);
-
-        const getIdScript = `
-          tell application "Notes"
-            set latestNote to first note
-            return id of latestNote as string
-          end tell
-        `;
-
-        const noteId = await runAppleScript(getIdScript);
-
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Note created successfully with ID: ${noteId}`,
-            },
-          ],
-        };
+        const noteId = await runAppleScript(script);
+        return createSuccessResponse(`Note created successfully with ID: ${noteId}`);
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Failed to create note: ${getErrorMessage(error)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-    }
-
-    case "append_apple_note": {
-      const noteId = String(request.params.arguments?.note_id || "x-coredata://257323B7-4FF9-4EAD-AB15-0BD8288C2813/ICNote/p9732");
-      const content = String(request.params.arguments?.content || "New content");
-
-      if (!noteId || !content) {
-        throw new Error("Note ID and content are required");
-      }
-
-      try {
-        const openScript = `
-          tell application "Notes"
-            activate
-            set targetNote to note id "${noteId.replace(/"/g, '\\"')}"
-            show targetNote
-            delay 0.5
-          end tell
-        `;
-        await runAppleScript(openScript);
-
-        const lines = content.split('\n');
-        let keystrokeCommands = '';
-        for (let i = 0; i < lines.length; i++) {
-          keystrokeCommands += `                keystroke "${lines[i].replace(/"/g, '\\"')}"`;
-          if (i < lines.length - 1) {
-            keystrokeCommands += '\n                key code 36';
-          }
-          keystrokeCommands += '\n                delay 0.1\n';
-        }
-
-        const appendScript = `
-          tell application "Notes"
-            activate
-            delay 0.3
-          end tell
-          tell application "System Events"
-            tell process "Notes"
-              if frontmost then
-                key code 124 -- Right arrow
-                delay 0.1
-                key code 125 using command down -- Command + Down arrow
-                delay 0.1
-                keystroke return
-                delay 0.1
-${keystrokeCommands}              else
-                error "Failed to focus Notes app"
-              end if
-            end tell
-          end tell
-        `;
-
-        await runAppleScript(appendScript);
-
-        return {
-          content: [
-            {
-              type: "text",
-              text: "Content appended successfully",
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Failed to append to note: ${getErrorMessage(error)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-    }
-
-    case "update_apple_note": {
-      const noteId = String(request.params.arguments?.note_id || "x-coredata://257323B7-4FF9-4EAD-AB15-0BD8288C2813/ICNote/p9732");
-      const currentContent = String(request.params.arguments?.current_content);
-      const newContent = String(request.params.arguments?.new_content);
-
-      if (!noteId || !currentContent || !newContent) {
-        throw new Error("Note ID, current content, and new content are required");
-      }
-
-      const verifyScript = `
-        tell application "Notes"
-          set targetNote to note id "${noteId.replace(/"/g, '\\"')}"
-          return body of targetNote as string
-        end tell
-      `;
-
-      try {
-        const actualContent = await runAppleScript(verifyScript);
-
-        // if (actualContent.trim() !== currentContent.trim()) {
-        //   return {
-        //     content: [
-        //       {
-        //         type: "text",
-        //         text: "Error: Current content does not match. Note may have been modified. Please get the latest content and try again.",
-        //       },
-        //     ],
-        //     isError: true,
-        //   };
-        // }
-
-        const openScript = `
-          tell application "Notes"
-            activate
-            set targetNote to note id "${noteId.replace(/"/g, '\\"')}"
-            show targetNote
-            delay 0.5
-          end tell
-        `;
-        await runAppleScript(openScript);
-
-        const lines = newContent.split('\n');
-        let keystrokeCommands = '';
-        for (let i = 0; i < lines.length; i++) {
-          keystrokeCommands += `                keystroke "${lines[i].replace(/"/g, '\\"')}"`;
-          if (i < lines.length - 1) {
-            keystrokeCommands += '\n                key code 36';
-          }
-          keystrokeCommands += '\n                delay 0.1\n';
-        }
-
-        const updateScript = `
-          tell application "Notes"
-            activate
-            delay 0.3
-          end tell
-          tell application "System Events"
-            tell process "Notes"
-              if frontmost then
-                key code 124 -- Right arrow
-                delay 0.1
-                keystroke "a" using command down -- Command + A to select all
-                delay 0.1
-${keystrokeCommands}              else
-                error "Failed to focus Notes app"
-              end if
-            end tell
-          end tell
-        `;
-
-        await runAppleScript(updateScript);
-
-        return {
-          content: [
-            {
-              type: "text",
-              text: "Note updated successfully",
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Failed to update note: ${getErrorMessage(error)}`,
-            },
-          ],
-          isError: true,
-        };
+        return createErrorResponse(`Failed to create note: ${getErrorMessage(error)}`);
       }
     }
 

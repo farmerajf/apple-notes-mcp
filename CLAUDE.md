@@ -1,17 +1,19 @@
 ## Overview
 
-- We are making a remote mcp server can connects to an Apple Notes instance on the same machine locally as the server is running.
-- Use the following URL as a guide for MCP best practices. 
-- MCP should have the following tools, find_apple_notes, get_apple_note_by_title, get_apple_note_by_id, create_apple_note, append_apple_note, update_apple_note
-- find_apple_notes - takes a comma separated list of terms to search for, terms are ORed, it returns the results as a list of apple note IDs
-- append_apple_note - appends to the end of an existing note
-- update_apple_note - updates the whole note, it takes two parameters, the current note and the updated note. First it ensures that the note matches the current note, this prevents data loss, then is replaces the notes content with the updated note.
+- MCP server that connects to Apple Notes on macOS
+- Provides programmatic access to Apple Notes via AppleScript
+- Implements the following tools:
+  - `find_apple_notes` - Search notes using comma-separated terms (OR logic), returns note IDs and metadata
+  - `get_apple_note_by_title` - Retrieve note content by title
+  - `get_apple_note_by_id` - Retrieve note content by ID
+  - `create_apple_note` - Create a new note with title and content
 
-## Notes on limitations
+## Implementation Notes
 
-Apple Notes had limited and someone broken usability though osascript, therefore we will use the keystrokes command whenever possible to enter text and use the script to drive the Apple Notes UI as much as possible. This is the best approach.
-
-**CRITICAL**: Never use AppleScript to directly set the body content of notes (e.g., `set body of targetNote to ...`) as this breaks formatting. Always use UI automation with keystrokes for text entry to preserve note formatting and rich text features.
+- Uses direct AppleScript commands for reliability
+- Read-only operations preserve all note formatting
+- Create operation uses direct AppleScript for note creation
+- String escaping handled via JSON.stringify for safety
 
 ## Inspiration
 
